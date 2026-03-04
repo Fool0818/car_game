@@ -4,232 +4,290 @@ import random
 
 pygame.init()
 
-# create the window
-width = 500
-height = 500
-screen_size = (width, height)
-screen = pygame.display.set_mode(screen_size)
-pygame.display.set_caption('Car Game')
+# ==============================
+# Window Settings
+# ==============================
+window_width = 500
+window_height = 500
+window_size = (window_width, window_height)
 
-# colors
-gray = (100, 100, 100)
-green = (76, 208, 56)
-red = (200, 0, 0)
-white = (255, 255, 255)
-yellow = (255, 232, 0)
+game_window = pygame.display.set_mode(window_size)
+pygame.display.set_caption("Car Game")
 
-# road and marker sizes
+# ==============================
+# Colors
+# ==============================
+COLOR_GRAY = (100, 100, 100)
+COLOR_GREEN = (76, 208, 56)
+COLOR_RED = (200, 0, 0)
+COLOR_WHITE = (255, 255, 255)
+COLOR_YELLOW = (255, 232, 0)
+
+# ==============================
+# Road Settings
+# ==============================
 road_width = 300
-marker_width = 10
-marker_height = 50
+lane_marker_width = 10
+lane_marker_height = 50
 
-# lane coordinates
-left_lane = 150
-center_lane = 250
-right_lane = 350
-lanes = [left_lane, center_lane, right_lane]
+left_lane_x = 150
+center_lane_x = 250
+right_lane_x = 350
+lane_positions = [left_lane_x, center_lane_x, right_lane_x]
 
-# road and edge markers
-road = (100, 0, road_width, height)
-left_edge_marker = (95, 0, marker_width, height)
-right_edge_marker = (395, 0, marker_width, height)
+road_rect = (100, 0, road_width, window_height)
+left_border_rect = (95, 0, lane_marker_width, window_height)
+right_border_rect = (395, 0, lane_marker_width, window_height)
 
-# for animating movement of the lane markers
-lane_marker_move_y = 0
+lane_marker_offset_y = 0
 
-# player's starting coordinates
-player_x = 250
-player_y = 400
+# ==============================
+# Player Settings
+# ==============================
+player_start_x = center_lane_x
+player_start_y = 400
 
-# frame settings
+# ==============================
+# Game Settings
+# ==============================
 clock = pygame.time.Clock()
-fps = 120
+frames_per_second = 120
 
-# game settings
-gameover = False
-speed = 2
-score = 0
+is_game_over = False
+game_speed = 2
+player_score = 0
 
+
+# ==============================
+# Vehicle Classes
+# ==============================
 class Vehicle(pygame.sprite.Sprite):
-    
-    def __init__(self, image, x, y):
-        pygame.sprite.Sprite.__init__(self)
-        
-        # scale the image down so it's not wider than the lane
-        image_scale = 45 / image.get_rect().width
-        new_width = image.get_rect().width * image_scale
-        new_height = image.get_rect().height * image_scale
-        self.image = pygame.transform.scale(image, (new_width, new_height))
-        
+
+    def __init__(self, image_surface, x_position, y_position):
+        super().__init__()
+
+        # Scale image to fit lane
+        scale_ratio = 45 / image_surface.get_rect().width
+        new_width = int(image_surface.get_rect().width * scale_ratio)
+        new_height = int(image_surface.get_rect().height * scale_ratio)
+
+        self.image = pygame.transform.scale(
+            image_surface, (new_width, new_height)
+        )
+
         self.rect = self.image.get_rect()
-        self.rect.center = [x, y]
-        
+        self.rect.center = [x_position, y_position]
+
+
 class PlayerVehicle(Vehicle):
-    
-    def __init__(self, x, y):
-        image = pygame.image.load('images/car.png')
-        super().__init__(image, x, y)
-        
-# sprite groups
-player_group = pygame.sprite.Group()
-vehicle_group = pygame.sprite.Group()
 
-# create the player's car
-player = PlayerVehicle(player_x, player_y)
-player_group.add(player)
+    def __init__(self, x_position, y_position):
+        player_image = pygame.image.load("images/car.png")
+        super().__init__(player_image, x_position, y_position)
 
-# load the vehicle images
-image_filenames = ['pickup_truck.png', 'semi_trailer.png', 'taxi.png', 'van.png']
-vehicle_images = []
-for image_filename in image_filenames:
-    image = pygame.image.load('images/' + image_filename)
-    vehicle_images.append(image)
-    
-# load the crash image
-crash = pygame.image.load('images/crash.png')
-crash_rect = crash.get_rect()
 
-# game loop
-running = True
-while running:
-    
-    clock.tick(fps)
-    
+# ==============================
+# Sprite Groups
+# ==============================
+player_sprite_group = pygame.sprite.Group()
+enemy_vehicle_group = pygame.sprite.Group()
+
+player_vehicle = PlayerVehicle(player_start_x, player_start_y)
+player_sprite_group.add(player_vehicle)
+
+# ==============================
+# Load Vehicle Images
+# ==============================
+vehicle_image_files = [
+    "pickup_truck.png",
+    "semi_trailer.png",
+    "taxi.png",
+    "van.png"
+]
+
+enemy_vehicle_images = []
+for file_name in vehicle_image_files:
+    loaded_image = pygame.image.load("images/" + file_name)
+    enemy_vehicle_images.append(loaded_image)
+
+crash_image = pygame.image.load("images/crash.png")
+crash_rect = crash_image.get_rect()
+
+# ==============================
+# Main Game Loop
+# ==============================
+game_running = True
+
+while game_running:
+
+    clock.tick(frames_per_second)
+
+    # ==========================
+    # Event Handling
+    # ==========================
     for event in pygame.event.get():
+
         if event.type == QUIT:
-            running = False
-            
-        # move the player's car using the left/right arrow keys
+            game_running = False
+
         if event.type == KEYDOWN:
-            
-            if event.key == K_LEFT and player.rect.center[0] > left_lane:
-                player.rect.x -= 100
-            elif event.key == K_RIGHT and player.rect.center[0] < right_lane:
-                player.rect.x += 100
-                
-            # check if there's a side swipe collision after changing lanes
-            for vehicle in vehicle_group:
-                if pygame.sprite.collide_rect(player, vehicle):
-                    
-                    gameover = True
-                    
-                    # place the player's car next to other vehicle
-                    # and determine where to position the crash image
+
+            if event.key == K_LEFT and player_vehicle.rect.center[0] > left_lane_x:
+                player_vehicle.rect.x -= 100
+
+            elif event.key == K_RIGHT and player_vehicle.rect.center[0] < right_lane_x:
+                player_vehicle.rect.x += 100
+
+            # Side collision check
+            for enemy_vehicle in enemy_vehicle_group:
+                if pygame.sprite.collide_rect(player_vehicle, enemy_vehicle):
+
+                    is_game_over = True
+
                     if event.key == K_LEFT:
-                        player.rect.left = vehicle.rect.right
-                        crash_rect.center = [player.rect.left, (player.rect.center[1] + vehicle.rect.center[1]) / 2]
+                        player_vehicle.rect.left = enemy_vehicle.rect.right
+                        crash_rect.center = [
+                            player_vehicle.rect.left,
+                            (player_vehicle.rect.center[1] + enemy_vehicle.rect.center[1]) / 2
+                        ]
+
                     elif event.key == K_RIGHT:
-                        player.rect.right = vehicle.rect.left
-                        crash_rect.center = [player.rect.right, (player.rect.center[1] + vehicle.rect.center[1]) / 2]
-            
-            
-    # draw the grass
-    screen.fill(green)
-    
-    # draw the road
-    pygame.draw.rect(screen, gray, road)
-    
-    # draw the edge markers
-    pygame.draw.rect(screen, yellow, left_edge_marker)
-    pygame.draw.rect(screen, yellow, right_edge_marker)
-    
-    # draw the lane markers
-    lane_marker_move_y += speed * 2
-    if lane_marker_move_y >= marker_height * 2:
-        lane_marker_move_y = 0
-    for y in range(marker_height * -2, height, marker_height * 2):
-        pygame.draw.rect(screen, white, (left_lane + 45, y + lane_marker_move_y, marker_width, marker_height))
-        pygame.draw.rect(screen, white, (center_lane + 45, y + lane_marker_move_y, marker_width, marker_height))
-        
-    # draw the player's car
-    player_group.draw(screen)
-    
-    # add a vehicle
-    if len(vehicle_group) < 2:
-        
-        # ensure there's enough gap between vehicles
-        add_vehicle = True
-        for vehicle in vehicle_group:
-            if vehicle.rect.top < vehicle.rect.height * 1.5:
-                add_vehicle = False
-                
-        if add_vehicle:
-            
-            # select a random lane
-            lane = random.choice(lanes)
-            
-            # select a random vehicle image
-            image = random.choice(vehicle_images)
-            vehicle = Vehicle(image, lane, height / -2)
-            vehicle_group.add(vehicle)
-    
-    # make the vehicles move
-    for vehicle in vehicle_group:
-        vehicle.rect.y += speed
-        
-        # remove vehicle once it goes off screen
-        if vehicle.rect.top >= height:
-            vehicle.kill()
-            
-            # add to score
-            score += 1
-            
-            # speed up the game after passing 5 vehicles
-            if score > 0 and score % 5 == 0:
-                speed += 1
-    
-    # draw the vehicles
-    vehicle_group.draw(screen)
-    
-    # display the score
+                        player_vehicle.rect.right = enemy_vehicle.rect.left
+                        crash_rect.center = [
+                            player_vehicle.rect.right,
+                            (player_vehicle.rect.center[1] + enemy_vehicle.rect.center[1]) / 2
+                        ]
+
+    # ==========================
+    # Drawing Background
+    # ==========================
+    game_window.fill(COLOR_GREEN)
+    pygame.draw.rect(game_window, COLOR_GRAY, road_rect)
+    pygame.draw.rect(game_window, COLOR_YELLOW, left_border_rect)
+    pygame.draw.rect(game_window, COLOR_YELLOW, right_border_rect)
+
+    # ==========================
+    # Animate Lane Markers
+    # ==========================
+    lane_marker_offset_y += game_speed * 2
+
+    if lane_marker_offset_y >= lane_marker_height * 2:
+        lane_marker_offset_y = 0
+
+    for marker_y in range(-lane_marker_height * 2, window_height, lane_marker_height * 2):
+        pygame.draw.rect(
+            game_window, COLOR_WHITE,
+            (left_lane_x + 45, marker_y + lane_marker_offset_y,
+             lane_marker_width, lane_marker_height)
+        )
+        pygame.draw.rect(
+            game_window, COLOR_WHITE,
+            (center_lane_x + 45, marker_y + lane_marker_offset_y,
+             lane_marker_width, lane_marker_height)
+        )
+
+    # ==========================
+    # Draw Player
+    # ==========================
+    player_sprite_group.draw(game_window)
+
+    # ==========================
+    # Spawn Enemy Vehicles
+    # ==========================
+    if len(enemy_vehicle_group) < 2:
+
+        can_spawn_vehicle = True
+
+        for enemy_vehicle in enemy_vehicle_group:
+            if enemy_vehicle.rect.top < enemy_vehicle.rect.height * 1.5:
+                can_spawn_vehicle = False
+
+        if can_spawn_vehicle:
+            random_lane = random.choice(lane_positions)
+            random_vehicle_image = random.choice(enemy_vehicle_images)
+
+            new_vehicle = Vehicle(
+                random_vehicle_image,
+                random_lane,
+                -window_height // 2
+            )
+            enemy_vehicle_group.add(new_vehicle)
+
+    # ==========================
+    # Move Enemy Vehicles
+    # ==========================
+    for enemy_vehicle in enemy_vehicle_group:
+
+        enemy_vehicle.rect.y += game_speed
+
+        if enemy_vehicle.rect.top >= window_height:
+            enemy_vehicle.kill()
+            player_score += 1
+
+            if player_score > 0 and player_score % 5 == 0:
+                game_speed += 1
+
+    enemy_vehicle_group.draw(game_window)
+
+    # ==========================
+    # Draw Score
+    # ==========================
     font = pygame.font.Font(pygame.font.get_default_font(), 16)
-    text = font.render('Score: ' + str(score), True, white)
-    text_rect = text.get_rect()
-    text_rect.center = (50, 400)
-    screen.blit(text, text_rect)
-    
-    # check if there's a head on collision
-    if pygame.sprite.spritecollide(player, vehicle_group, True):
-        gameover = True
-        crash_rect.center = [player.rect.center[0], player.rect.top]
-            
-    # display game over
-    if gameover:
-        screen.blit(crash, crash_rect)
-        
-        pygame.draw.rect(screen, red, (0, 50, width, 100))
-        
-        font = pygame.font.Font(pygame.font.get_default_font(), 16)
-        text = font.render('Game over. Play again? (Enter Y or N)', True, white)
-        text_rect = text.get_rect()
-        text_rect.center = (width / 2, 100)
-        screen.blit(text, text_rect)
-            
+    score_text = font.render(f"Score: {player_score}", True, COLOR_WHITE)
+    score_rect = score_text.get_rect(center=(60, 30))
+    game_window.blit(score_text, score_rect)
+
+    # ==========================
+    # Head-On Collision
+    # ==========================
+    if pygame.sprite.spritecollide(player_vehicle, enemy_vehicle_group, True):
+        is_game_over = True
+        crash_rect.center = [player_vehicle.rect.center[0], player_vehicle.rect.top]
+
+    # ==========================
+    # Game Over Screen
+    # ==========================
+    if is_game_over:
+
+        game_window.blit(crash_image, crash_rect)
+
+        pygame.draw.rect(game_window, COLOR_RED, (0, 50, window_width, 100))
+
+        game_over_text = font.render(
+            "Game Over. Play again? (Press Y or N)",
+            True,
+            COLOR_WHITE
+        )
+
+        game_over_rect = game_over_text.get_rect(center=(window_width / 2, 100))
+        game_window.blit(game_over_text, game_over_rect)
+
     pygame.display.update()
 
-    # wait for user's input to play again or exit
-    while gameover:
-        
-        clock.tick(fps)
-        
+    # ==========================
+    # Restart / Exit Loop
+    # ==========================
+    while is_game_over:
+
+        clock.tick(frames_per_second)
+
         for event in pygame.event.get():
-            
+
             if event.type == QUIT:
-                gameover = False
-                running = False
-                
-            # get the user's input (y or n)
+                is_game_over = False
+                game_running = False
+
             if event.type == KEYDOWN:
+
                 if event.key == K_y:
-                    # reset the game
-                    gameover = False
-                    speed = 2
-                    score = 0
-                    vehicle_group.empty()
-                    player.rect.center = [player_x, player_y]
+                    is_game_over = False
+                    game_speed = 2
+                    player_score = 0
+                    enemy_vehicle_group.empty()
+                    player_vehicle.rect.center = [player_start_x, player_start_y]
+
                 elif event.key == K_n:
-                    # exit the loops
-                    gameover = False
-                    running = False
+                    is_game_over = False
+                    game_running = False
 
 pygame.quit()
